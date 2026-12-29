@@ -4,6 +4,12 @@ export interface ScheduleSource {
   load(): Promise<Schedule>;
 }
 
+export type PhoneProblem = 'denied' | 'unavailable';
+export interface PhoneSource {
+  /** Starts following the phone; returns the function that stops it. */
+  watch(onPosition: (p: Position) => void, onProblem: (p: PhoneProblem) => void): () => void;
+}
+
 export interface LiveQuery { line: string; train: string; startMs: number }
 
 export interface LiveSource {

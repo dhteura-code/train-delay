@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'preact/hooks';
 import { needsCompensationCheck, rideDelays } from '../domain/delay.ts';
-import { estimateDelay } from '../domain/estimate.ts';
+import { estimateDelay, PHONE } from '../domain/estimate.ts';
 import { findDepartures } from '../domain/schedule.ts';
-import { chooseDeparture, describeStatus, type LiveState } from '../domain/status.ts';
+import { chooseDeparture, describeArrival, describeStatus, type LiveState } from '../domain/status.ts';
 import { dateOf, formatClock, resolveClock } from '../domain/time.ts';
 import type { Departure, RideEventType, Schedule } from '../domain/types.ts';
 import { sources } from '../sources/config.ts';
 import type { Direction, Store } from '../store.ts';
+import type { Tracker } from '../tracker.ts';
 import { delayText, EVENT_NAMES, EventEditor } from './EventEditor.tsx';
 import { dayLabel } from './format.ts';
 import { useLive, useNow } from './useLive.ts';
@@ -14,7 +15,7 @@ import { useLive, useNow } from './useLive.ts';
 const HOUR = 3_600_000;
 const BUTTONS: RideEventType[] = ['boarded', 'standing', 'arrived'];
 
-export function TripScreen({ store, schedule, openSettings }: { store: Store; schedule: Schedule; openSettings: () => void }) {
+export function TripScreen({ store, tracker, schedule, openSettings }: { store: Store; tracker: Tracker; schedule: Schedule; openSettings: () => void }) {
   const now = useNow();
   const { state } = store;
   const [picked, setPicked] = useState<{ direction: Direction; key: string | null } | null>(null);
@@ -52,8 +53,11 @@ export function TripScreen({ store, schedule, openSettings }: { store: Store; sc
   const delays = ride && rideDelays(ride);
   const manual = state.manual?.key === dep.key ? state.manual : null;
   const estimate = live.state === 'ok' ? estimateDelay(dep, live.positions, now) : null;
-  const status = describeStatus(dep, (estimate ? { state: 'ok', estimate } : live) as LiveState, manual, now);
-  const progress = estimate?.kind === 'enroute' || estimate?.kind === 'passed' ? estimate.progress : null;
+  const tracking = tracker.state.key === dep.key;
+  const phone = tracking && tracker.state.positions.length ? estimateDelay(dep, tracker.state.positions, now, dep.toIndex, PHONE) : null;
+  const status = phone ? describeArrival(dep, phone) : describeStatus(dep, (estimate ? { state: 'ok', estimate } : live) as LiveState, manual, now);
+  const shown = phone ?? estimate;
+  const progress = shown?.kind === 'enroute' || shown?.kind === 'passed' ? shown.progress : null;
 
   const onBoard = ride?.events.some(e => e.type === 'boarded') && !ride.events.some(e => e.type === 'arrived');
   const arrival = onBoard && live.state === 'ok' ? estimateDelay(dep, live.positions, now, dep.toIndex) : null;
@@ -72,13 +76,13 @@ export function TripScreen({ store, schedule, openSettings }: { store: Store; sc
         {status.detail && <p class="detail">{status.detail}</p>}
         <dl class="times">
           <div><dt>לפי הלוח{dateOf(dep.depMs) !== dateOf(now) && `, ${dayLabel(dateOf(dep.depMs), now)}`}</dt><dd>{formatClock(dep.depMs)}</dd></div>
-          {status.expectedMs !== null && <div><dt>{status.tone === 'passed' ? 'יצאה' : 'צפויה'}{status.approximate && ' (משוער)'}</dt><dd class="expected">{formatClock(status.expectedMs)}</dd></div>}
+          {status.expectedMs !== null && <div><dt>{phone ? 'הגעה' : status.tone === 'passed' ? 'יצאה' : 'צפויה'}{status.approximate && ' (משוער)'}</dt><dd class="expected">{formatClock(status.expectedMs)}</dd></div>}
           <div><dt>הגעה לפי הלוח</dt><dd>{formatClock(dep.arrMs)}</dd></div>
         </dl>
         <Track dep={dep} progress={progress} />
         <p class="source">
           <span>{status.source && `${status.source}. `}{status.updatedMs !== null && `נכון ל־${formatClock(status.updatedMs)}.`}</span>
-          {state.liveEnabled && sources.live && <button type="button" onClick={refresh}>רענון</button>}
+          {!phone && state.liveEnabled && sources.live && <button type="button" onClick={refresh}>רענון</button>}
         </p>
       </section>
       <div class="platform-edge" aria-hidden="true" />
@@ -100,8 +104,18 @@ export function TripScreen({ store, schedule, openSettings }: { store: Store; sc
           })}
         </div>
         {!buttonsOpen && now < dep.depMs && <p class="hint">הכפתורים נפתחים שעה לפני הרכבת.</p>}
-        {arrival?.kind === 'enroute' && (
+        {!phone && arrival?.kind === 'enroute' && (
           <p class="hint">הגעה ל{to}: {formatClock(dep.arrMs + Math.max(0, arrival.minutes) * 60_000)} (משוער, נכון ל־{formatClock(arrival.asOfMs)})</p>
+        )}
+        {onBoard && tracker.available && (
+          <div class="location">
+            <button type="button" aria-pressed={tracking} onClick={() => (tracking ? tracker.stop() : tracker.start(dep.key))}>{tracking ? 'הפסקת מיקום' : 'הפעלת מיקום'}</button>
+            <p class="hint" role="status">{
+              tracking ? (tracker.state.problem ? 'אין כרגע קליטת מיקום. ממשיכים לנסות.' : tracker.state.positions.length ? 'המיקום פעיל כשהאפליקציה פתוחה, וייפסק בלחיצה על "הגעתי".' : 'מחפשים מיקום…')
+              : tracker.state.problem === 'denied' ? 'הגישה למיקום לא אושרה. אפשר לאשר בהגדרות האייפון, תחת פרטיות ואבטחה, שירותי מיקום.'
+              : 'מראה איפה הרכבת ומתי נגיע. המיקום נשאר בטלפון ולא נשמר.'
+            }</p>
+          </div>
         )}
         {ride && delays && <>
           <p class="result">

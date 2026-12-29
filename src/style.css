@@ -69,6 +69,10 @@ main { max-width: 34rem; margin: 0 auto; padding: env(safe-area-inset-top) 0 cal
 .presses button:disabled { cursor: default; }
 .presses button:disabled:not(.done) { border-color: var(--line); color: #6b7a86; background: none; }
 
+.location { display: grid; gap: .3rem; }
+.location button { min-height: 3.25rem; border: 2px solid var(--sign); border-radius: 10px; background: none; color: var(--sign); font-weight: 600; font-size: 1.0625rem; }
+.location button[aria-pressed=true] { background: var(--tactile); color: var(--ink); }
+
 input[type=time], select { min-height: 2.75rem; padding: 0 .7rem; border: 1px solid #8795a1; border-radius: 8px; background: var(--paper); font-size: 1.0625rem; }
 .events li { display: flex; align-items: center; gap: .6rem; padding: .3rem 0; }
 .events label { flex: 1; }

@@ -1,9 +1,12 @@
 import type { Departure, Position, TimedStop } from './types.ts';
 
+export interface TrustRules { staleAfterMinutes: number; stuckAfterMinutes: number }
+
 /** The public service itself runs about 15 minutes behind, so anything much older is not usable. */
-export const STALE_AFTER_MINUTES = 25;
 /** On the morning of 29.12.2026, 27 of 29 finished standstills of 15+ minutes were frozen signals, not standing trains. */
-const STUCK_AFTER_MINUTES = 10;
+export const PUBLIC_FEED: TrustRules = { staleAfterMinutes: 25, stuckAfterMinutes: 10 };
+/** The passenger's own phone: always fresh, and when it stays in place the train really stands. */
+export const PHONE: TrustRules = { staleAfterMinutes: 3, stuckAfterMinutes: Infinity };
 const SAME_PLACE_KM = 0.03;
 const AT_STATION_KM = 0.4;
 /** Lines between stations are drawn straight, real tracks bend by a few kilometres. */
@@ -63,7 +66,7 @@ function withoutFrozen(sorted: Position[]): Position[] {
 }
 
 /** Estimated delay at stop `target` (by default, where the passenger boards). */
-export function estimateDelay(dep: Departure, positions: Position[], nowMs: number, target = dep.fromIndex): Estimate {
+export function estimateDelay(dep: Departure, positions: Position[], nowMs: number, target = dep.fromIndex, rules = PUBLIC_FEED): Estimate {
   const { stops } = dep;
   const track: Located[] = withoutFrozen([...positions].sort((a, b) => a.ms - b.ms)).flatMap(p => {
     const { progress, distance, atStation } = locate(stops, p);
@@ -78,12 +81,12 @@ export function estimateDelay(dep: Departure, positions: Position[], nowMs: numb
     : track.find(t => t.progress >= target && t.ms >= stops[0]!.depMs);
   if (reached) return { kind: 'passed', minutes: reached.minutes, asOfMs: latest.ms, progress: latest.progress };
 
-  if (nowMs - latest.ms > STALE_AFTER_MINUTES * 60_000) return { kind: 'unknown', reason: 'stale', asOfMs: latest.ms };
+  if (nowMs - latest.ms > rules.staleAfterMinutes * 60_000) return { kind: 'unknown', reason: 'stale', asOfMs: latest.ms };
   if (latest.progress < 0.1 && latest.ms <= stops[0]!.depMs) return { kind: 'waiting', asOfMs: latest.ms };
 
   const nearStation = stops[Math.round(latest.progress)]!.station.name;
   const lastElsewhere = track.findLastIndex(t => km(t.lat, t.lon, latest.lat, latest.lon).length > SAME_PLACE_KM);
   const sinceMs = Math.max(track[lastElsewhere + 1]!.ms, stops[0]!.depMs);
-  if (latest.ms - sinceMs > STUCK_AFTER_MINUTES * 60_000) return { kind: 'unknown', reason: 'stuck', asOfMs: latest.ms, sinceMs, nearStation };
+  if (latest.ms - sinceMs > rules.stuckAfterMinutes * 60_000) return { kind: 'unknown', reason: 'stuck', asOfMs: latest.ms, sinceMs, nearStation };
   return { kind: 'enroute', minutes: latest.minutes, asOfMs: latest.ms, progress: latest.progress, nearStation };
 }

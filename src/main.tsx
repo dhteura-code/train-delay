@@ -12,11 +12,18 @@ import { useEffect, useReducer, useState } from 'preact/hooks';
 import type { Schedule } from './domain/types.ts';
 import { sources } from './sources/config.ts';
 import { createStore } from './store.ts';
+import { createTracker } from './tracker.ts';
 import { JournalScreen } from './ui/JournalScreen.tsx';
 import { SettingsScreen } from './ui/SettingsScreen.tsx';
 import { TripScreen } from './ui/TripScreen.tsx';
 
 const store = createStore(localStorage);
+const tracker = createTracker(sources.phone, key => {
+  const ride = store.state.rides.find(r => r.id === key);
+  return !!ride && ride.events.some(e => e.type === 'boarded') && !ride.events.some(e => e.type === 'arrived') && Date.now() < ride.schedArrMs + 3 * 3_600_000;
+});
+store.subscribe(() => tracker.check());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tracker.check(); tracker.resume(); } });
 type Tab = 'trip' | 'journal' | 'settings';
 const TABS: [Tab, string][] = [['trip', 'הנסיעה שלי'], ['journal', 'יומן'], ['settings', 'הגדרות']];
 
@@ -25,6 +32,7 @@ function App() {
   const [schedule, setSchedule] = useState<Schedule | 'loading' | 'failed'>('loading');
   const [tab, setTab] = useState<Tab>(store.state.commutes.morning ? 'trip' : 'settings');
   useEffect(() => store.subscribe(() => redraw(0)), []);
+  useEffect(() => tracker.subscribe(() => redraw(0)), []);
   const load = () => { setSchedule('loading'); sources.schedule.load().then(setSchedule, () => setSchedule('failed')); };
   useEffect(load, []);
   const go = (t: Tab) => { setTab(t); scrollTo(0, 0); };
@@ -32,7 +40,7 @@ function App() {
   return <>
     {schedule === 'loading' ? <main><p class="block">טוען לוח זמנים…</p></main>
       : schedule === 'failed' ? <main><section class="block"><h1>לוח הזמנים לא נטען</h1><p>צריך חיבור לאינטרנט בפתיחה הראשונה.</p><button type="button" class="primary" onClick={load}>ניסיון נוסף</button></section></main>
-      : tab === 'trip' ? <TripScreen store={store} schedule={schedule} openSettings={() => go('settings')} />
+      : tab === 'trip' ? <TripScreen store={store} tracker={tracker} schedule={schedule} openSettings={() => go('settings')} />
       : tab === 'journal' ? <JournalScreen store={store} />
       : <SettingsScreen store={store} schedule={schedule} done={() => go('trip')} />}
     <nav>{TABS.map(([t, name]) => <button type="button" key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => go(t)}>{name}</button>)}</nav>

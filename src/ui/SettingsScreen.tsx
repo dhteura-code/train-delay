@@ -56,7 +56,7 @@ export function SettingsScreen({ store, schedule, done }: { store: Store; schedu
         )}
         <p class="hint">המידע החי מגיע מ<a href={sources.live?.url} target="_blank" rel="noreferrer">{sources.live?.name}</a>, בעיכוב של כרבע שעה. חלק מהרכבות לא נקלטות בו. נשלח אליו רק מספר הקו, בלי פרטים עליך.</p>
         <p class="hint">לוח הזמנים: {schedule.source}, פורסם {dayLabel(dateOf(schedule.publishedMs), Date.now())}, בתוקף עד {dayLabel(schedule.validTo, Date.now())}.</p>
-        <p class="hint">הנסיעות והיומן נשמרים רק בטלפון הזה. האפליקציה אינה של רכבת ישראל.</p>
+        <p class="hint">הנסיעות והיומן נשמרים רק בטלפון הזה. מיקום הטלפון פועל רק אם מפעילים אותו בזמן נסיעה, ולא נשמר או נשלח. האפליקציה אינה של רכבת ישראל.</p>
       </section>
     </main>
   );

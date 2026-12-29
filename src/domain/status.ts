@@ -21,6 +21,7 @@ export interface Status {
 }
 
 const LIVE = 'הערכה לפי מיקום הרכבת, הסדנא לידע ציבורי';
+const PHONE_SOURCE = 'הערכה לפי המיקום של הטלפון הזה';
 
 function unknown(detail: string, updatedMs: number | null = null): Status {
   return { tone: 'unknown', headline: 'אין מידע', detail, approximate: false, expectedMs: null, source: null, updatedMs };
@@ -69,6 +70,24 @@ export function describeStatus(dep: Departure, live: LiveState, manual: { expect
     detail: late ? '' : 'משוער. ייתכן איחור של דקה או שתיים.',
     expectedMs: dep.depMs + minutes * 60_000, source: LIVE, updatedMs: estimate!.asOfMs,
   };
+}
+
+/** For a passenger on the train who shares the phone's location with the app. */
+export function describeArrival(dep: Departure, estimate: Estimate): Status {
+  const to = dep.stops[dep.toIndex]!.station.name;
+  if (estimate.kind === 'passed') {
+    return { tone: 'passed', headline: 'הגענו', detail: `הרכבת ב${to}. לחיצה על "הגעתי" תשמור את השעה ותפסיק את המיקום.`, approximate: true, expectedMs: null, source: PHONE_SOURCE, updatedMs: estimate.asOfMs };
+  }
+  if (estimate.kind === 'enroute') {
+    const minutes = Math.max(0, estimate.minutes);
+    const late = minutes >= SHOWN_AS_LATE_FROM;
+    return {
+      tone: late ? 'late' : 'ontime', headline: late ? `איחור של כ־${minutes} דק׳` : 'בזמן', detail: `עכשיו ליד ${estimate.nearStation}.`,
+      approximate: true, expectedMs: dep.arrMs + minutes * 60_000, source: PHONE_SOURCE, updatedMs: estimate.asOfMs,
+    };
+  }
+  if (estimate.kind === 'waiting') return unknown('הרכבת עוד לא יצאה מהתחנה הראשונה.', estimate.asOfMs);
+  return unknown(estimate.reason === 'stale' ? 'אין מיקום חדש מהטלפון. ננסה שוב.' : 'המיקום של הטלפון רחוק מהקו של הרכבת הזו.', estimate.asOfMs);
 }
 
 /** `departures` must be sorted. The fixed train stays selected a while after its time, since it may be late. */
