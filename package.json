@@ -9,7 +9,8 @@
     "preview": "vite preview --host --port 4173",
     "start": "npm run build && npm run preview",
     "test": "vitest run",
-    "update-schedule": "node scripts/update-schedule.ts"
+    "update-schedule": "node scripts/update-schedule.ts",
+    "publish-app": "npm run build && node scripts/publish.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
