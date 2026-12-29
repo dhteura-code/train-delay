@@ -1,0 +1,28 @@
+{
+  "name": "train-delay",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 4173",
+    "start": "npm run build && npm run preview",
+    "test": "vitest run",
+    "update-schedule": "node scripts/update-schedule.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/yauzl": "^3.4.0",
+    "csv-parse": "^7.0.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "yauzl": "^3.4.0"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans-hebrew": "^6.0.0",
+    "@fontsource/karantina": "^6.0.0",
+    "preact": "^11.3.0"
+  }
+}
